@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Image Steganography</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #e0f7fa, #f0f4c3);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      color: #212121;
+    }
+
+    h1 {
+      text-align: center;
+      margin-top: 30px;
+      color: #1a237e;
+    }
+
+    input[type="file"],
+    input[type="text"] {
+      margin: 10px 0;
+      padding: 10px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      font-size: 15px;
+      background-color: #f9fbe7;
+    }
+
+    button {
+      background-color: #1a237e;
+      color: white;
+      padding: 10px 20px;
+      border: none;
+      font-weight: bold;
+      border-radius: 8px;
+      cursor: pointer;
+      margin: 5px;
+      transition: background-color 0.3s ease;
+    }
+
+    button:hover {
+      background-color: #3949ab;
+    }
+
+    #canvas {
+      margin: 20px 0;
+      border: 2px dashed #00bcd4;
+      border-radius: 12px;
+    }
+
+    #downloadLink {
+      margin-top: 10px;
+      background-color: #00796b;
+      color: white;
+      padding: 10px 20px;
+      border-radius: 8px;
+      text-decoration: none;
+      display: none;
+    }
+
+    #output {
+      margin-top: 15px;
+      font-size: 16px;
+      color: #283593;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <h1>Image Steganography</h1>
+
+  <input type="file" id="imgInput" accept="image/*">
+  <input type="text" id="charInput" placeholder="Enter your secret message">
+
+  <div>
+    <button onclick="encrypt()">Encrypt & Hide</button>
+    <button onclick="decrypt()">Decrypt</button>
+  </div>
+
+  <canvas id="canvas" width="128" height="128"></canvas>
+
+  <a id="downloadLink" download="stego_image.png">📥 Download Stego Image</a>
+  <p id="output"></p>
+
+  <script>
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    let imageLoaded = false;
+    let key = 0b10101010; // XOR key
+
+    document.getElementById("imgInput").addEventListener("change", function (e) {
+      const reader = new FileReader();
+      reader.onload = function (event) {
+        const img = new Image();
+        img.onload = function () {
+          canvas.width = 128;
+          canvas.height = 128;
+          ctx.drawImage(img, 0, 0, 128, 128);
+          imageLoaded = true;
+        };
+        img.src = event.target.result;
+      };
+      reader.readAsDataURL(e.target.files[0]);
+    });
+
+    function encrypt() {
+      if (!imageLoaded) {
+        alert("Please upload an image first.");
+        return;
+      }
+
+      const message = document.getElementById("charInput").value;
+      if (!message) {
+        alert("Enter a message to hide.");
+        return;
+      }
+
+      const maxLength = 2047;
+      if (message.length > maxLength) {
+        alert("Message too long. Max characters: " + maxLength);
+        return;
+      }
+
+      const imgData = ctx.getImageData(0, 0, 128, 128);
+      const data = imgData.data;
+
+      const bits = [];
+
+      // Step 1: Store message length (16 bits)
+      const len = message.length;
+      for (let i = 15; i >= 0; i--) {
+        bits.push((len >> i) & 1);
+      }
+
+      // Step 2: Encode each character (XOR + 8 bits)
+      for (let ch of message) {
+        let code = ch.charCodeAt(0) ^ key;
+        for (let i = 7; i >= 0; i--) {
+          bits.push((code >> i) & 1);
+        }
+      }
+
+      // Step 3: Hide bits into Red channel LSBs
+      if (bits.length > data.length / 4) {
+        alert("Image too small to hide message!");
+        return;
+      }
+
+      for (let i = 0; i < bits.length; i++) {
+        data[i * 4] = (data[i * 4] & 0xFE) | bits[i];
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+
+      const link = document.getElementById("downloadLink");
+      link.href = canvas.toDataURL("image/png");
+      link.style.display = "inline-block";
+    }
+
+    function decrypt() {
+      if (!imageLoaded) {
+        alert("Please upload an image first.");
+        return;
+      }
+
+      const imgData = ctx.getImageData(0, 0, 128, 128);
+      const data = imgData.data;
+
+      // Step 1: Read message length (16 bits)
+      let msgLen = 0;
+      for (let i = 0; i < 16; i++) {
+        let bit = data[i * 4] & 1;
+        msgLen = (msgLen << 1) | bit;
+      }
+
+      // Step 2: Extract message bits
+      let msg = "";
+      for (let i = 0; i < msgLen; i++) {
+        let code = 0;
+        for (let j = 0; j < 8; j++) {
+          let bit = data[(16 + i * 8 + j) * 4] & 1;
+          code = (code << 1) | bit;
+        }
+        code ^= key;
+        msg += String.fromCharCode(code);
+      }
+
+      document.getElementById("output").innerText = `🔓 Hidden Message: ${msg}`;
+    }
+  </script>
+</body>
+</html>
